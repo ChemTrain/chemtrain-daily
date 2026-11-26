@@ -12,12 +12,13 @@ The questions, explanations and structure drawings are adapted from these ChemTr
 - Radical Learn by Quentin Bindschaedler, https://github.com/ChemTrain/radical-learn
 - Photoredox Learn by Quentin Bindschaedler, https://github.com/ChemTrain/photoredox-learn
 - Amino Acid Learn by Quentin Bindschaedler, https://github.com/ChemTrain/amino-acid-learn
+- Chirality Learn by Laurence Brandon, https://github.com/ChemTrain/chirality-learn
 
 They were changed into multiple-choice questions with new wrong answers. When you reuse them, credit ChemTrain Daily and the app the question comes from, for example:
 
 > Question from TMC Learn by Francesco Sala (ChemTrain), via ChemTrain Daily, https://github.com/ChemTrain/chemtrain-daily, licensed under CC BY 4.0.
 
-Values measured by others (pKa values, Mayr's N and E) are not covered by this license; the apps name their sources.
+Values measured by others (pKa values, Mayr's N and E) and the structures taken from PubChem are not covered by this license; the apps name their sources.
 
 The ChemTrain logo (`logo.svg`) adapts the steam locomotive from [Twemoji](https://github.com/jdecked/twemoji), © Twitter, Inc and other contributors, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the benzene-ring smoke was added for ChemTrain. If you reuse the logo, credit Twemoji as well.
 
