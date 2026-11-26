@@ -1316,7 +1316,9 @@ const AT_LEAST = { rxn: { 'Named reaction': 2 } };
 const EXTRA = 1, WINDOW = 4, PASS_DAYS = 14;
 // From DAILY_V3 (user, 2026-11-16): Radical Learn one a day instead of two, and the extra question from Reaction
 // Learn or pKa Learn only: 15 questions. The windows keep QUOTA's sizes, so every day before keeps its draw.
-// Chirality Learn's questions join on 2026-11-27 (their since), one a day: 16 questions from that day.
+// From DAILY_V4 (user, 2026-11-26): Chirality Learn's questions join (their since), one a day, in place of the extra
+// question, so the quiz stays at 15. Every day before keeps its draw.
+const DAILY_V4 = '2026-11-27';
 const DAILY_V3 = '2026-11-17';
 const QUOTA_V3 = { ...QUOTA, rad: 1 }, EXTRA_FROM_V3 = ['rxn', 'pka'];
 const quotaOf = (s, key) => (key >= DAILY_V3 ? QUOTA_V3 : QUOTA)[s] || 1;
@@ -1356,7 +1358,7 @@ function dailyQuiz(key) {
   }
   // the extra question: from the windows' leftovers, of a kind not asked yet today when there is one
   const asked = new Set(picks.map(i => BANK[i].s + '|' + BANK[i].k)), left = shuffleWith(rnd, spare).filter(i => key < DAILY_V3 || EXTRA_FROM_V3.includes(BANK[i].s));
-  for (let e = 0; e < EXTRA; e++) {
+  for (let e = 0; e < (key >= DAILY_V4 ? 0 : EXTRA); e++) {
     const i = left.find(i => !seen.has(subject(BANK[i])) && !asked.has(BANK[i].s + '|' + BANK[i].k)) ?? left.find(i => !seen.has(subject(BANK[i])));
     if (i !== undefined) take(i);
   }
