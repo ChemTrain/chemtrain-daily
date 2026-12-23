@@ -94,6 +94,20 @@ h1 span { font-weight: 500; color: var(--muted); }
 .week i { width: 100%; height: 34px; border-radius: 6px; background: var(--paper); border: 1px solid var(--line); display: grid; place-items: center; font: 600 12px var(--f-mono); font-style: normal; color: var(--ink); }
 .week i.played { background: var(--good-soft); border-color: var(--good); }
 .week i.today { outline: 2px solid var(--accent); outline-offset: 1px; }
+.side-h.next { margin-top: 22px; }
+.radar { display: block; width: calc(100% + 12px); max-width: 360px; height: auto; margin: 0 auto; justify-self: center; overflow: visible; }
+.radar .grid { fill: none; stroke: var(--line); stroke-width: 1; }
+.radar .area { fill: var(--accent); fill-opacity: .16; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.radar .pt { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+.radar .pt.few { fill: var(--surface); stroke: var(--accent); stroke-width: 1.5; }
+.radar .hit { fill: transparent; }
+.radar .ax { font: 600 11.5px var(--f-body); fill: var(--ink); }
+.radar .ax.few { fill: var(--muted); font-weight: 500; }
+.radar .val { font: 500 10.5px var(--f-mono); fill: var(--muted); font-variant-numeric: tabular-nums; }
+.strength-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
+.strength-table th, .strength-table td { padding: 3px 0; text-align: left; border-bottom: 1px solid var(--line); }
+.strength-table td.num, .strength-table th.num { text-align: right; font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+.side-card details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .bests { display: grid; gap: 6px; }
 .bests div { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
 .bests b { font: 600 15px var(--f-mono); font-variant-numeric: tabular-nums; }
@@ -670,6 +684,8 @@ window.CTLearn = (function () {
       <section id="side-daily" aria-labelledby="sd-h">
         <h2 class="side-h" id="sd-h">Your daily quizzes</h2>
         <div class="side-card" id="daily-side"></div>
+        <h2 class="side-h next" id="sst-h">Your strengths</h2>
+        <div class="side-card" id="strength-side"></div>
       </section>
       <section id="side-beast" aria-labelledby="sb-h" hidden>
         <h2 class="side-h" id="sb-h">Best runs</h2>
@@ -732,6 +748,8 @@ window.CTLearn = (function () {
 .ct-fine .ct-link { font-size: 13px; font-weight: 500; }
 .ct-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
 .ct-tabs { width: fit-content; max-width: 100%; }
+.ct-switches { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 14px; }
+.ct-switches .ct-tabs[hidden] { display: none; }
 .ct-sel { padding: 9px 12px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; font-size: 14px; max-width: 100%; }
 .ct-board { width: 100%; border-collapse: collapse; font-size: 15px; }
 .ct-board th { text-align: left; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: 6px 10px; border-bottom: 1px solid var(--line); }
@@ -764,7 +782,8 @@ window.CTLearn = (function () {
 .ct-check small { color: var(--muted); }
 </style>
 <script>
-/* The ranking: boards for today, this week, this month and all time, for everyone or for a group of friends, and
+/* The ranking: boards for today, this week, this month and all time, plus the all-time average score per day (players
+   with AVG_MIN_DAYS days or more, net/src/worker.js), for everyone or for a group of friends, and
    the account card (pseudo, the code for another device, groups). Shown by ChemTrain Daily (its Ranking tab) and the
    home page; inlined after net.js by shared/frame.py, with rank.css.
 
@@ -777,6 +796,7 @@ window.CTLearn = (function () {
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   const HOME = 'https://chemtrain.github.io/';
   const PERIODS = [['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['all', 'All time']];
+  const KINDS = [['points', 'Total points'], ['avg', 'Average']];  // the average board is all time only (user, 2026-12-23)
   const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const MSG = {
@@ -788,8 +808,9 @@ window.CTLearn = (function () {
   const why = e => MSG[e && e.code] || (e && e.status ? 'The ranking server is not answering. Try again later.'
     : window.top !== window ? 'The ranking cannot be reached from inside this frame. Open ChemTrain at chemtrain.github.io.' : 'You seem to be offline. Try again when you are back online.');
 
-  const S = { main: null, side: null, day: null, period: 'today', scope: 'all', groups: null, boards: {}, invite: null, busy: false };
-  const view = json('ct.rank.view'); if (view) { S.period = view.period || 'today'; S.scope = view.scope || 'all'; }
+  const S = { main: null, side: null, day: null, period: 'today', kind: 'points', scope: 'all', groups: null, boards: {}, invite: null, busy: false };
+  const view = json('ct.rank.view'); if (view) { S.period = view.period || 'today'; S.kind = view.kind === 'avg' ? 'avg' : 'points'; S.scope = view.scope || 'all'; }
+  const boardPeriod = () => S.kind === 'avg' ? 'avg' : S.period;
 
   function inviteFromHash() {
     const m = /[#&]group=([0-9A-Za-z]{6})\b/.exec(location.hash);
@@ -840,7 +861,8 @@ window.CTLearn = (function () {
     const book = (v, l) => `<button type="button" role="tab" aria-selected="${v === S.scope}" data-scope="${esc(v)}" title="${esc(l)}">${esc(l)}</button>`;
     return `<div class="ct-books" role="tablist" aria-label="Who">${book('all', 'Everyone')}${groups.map(g => book(g.code, g.name)).join('')}
         ${CT.account() ? '<button type="button" class="ct-addbook" data-act="newgroup" title="Make a group for your friends or your class">+ Group</button>' : ''}</div>
-      <div class="ct-book"><div class="tabs ct-tabs" role="tablist" aria-label="Period">${PERIODS.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === S.period}" data-period="${k}">${l}</button>`).join('')}</div>
+      <div class="ct-book"><div class="ct-switches"><div class="tabs ct-tabs" role="tablist" aria-label="Ranked by">${KINDS.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === S.kind}" data-kind="${k}">${l}</button>`).join('')}</div>
+        <div class="tabs ct-tabs" role="tablist" aria-label="Period"${S.kind === 'avg' ? ' hidden' : ''}>${PERIODS.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === S.period}" data-period="${k}">${l}</button>`).join('')}</div></div>
       <div class="ct-boardwrap" aria-live="polite"></div></div>`;
   }
   // the home page's glimpse: today's top five and your place
@@ -856,7 +878,24 @@ window.CTLearn = (function () {
     el.innerHTML = '<p class="ct-empty">Loading today\'s ranking…</p>';
     try { render(await CT.api(`/board?period=today&day=${o.day}${a ? '&me=' + encodeURIComponent(a.id) : ''}`)); } catch (e) { render(null, e); }
   }
+  // average score per day played, all time; players under the minimum of days are not listed
+  function avgHTML(b) {
+    const a = CT.account(), avg = x => x.toFixed(2);
+    const medal = r => r.rank <= 3 ? `<b class="m m${r.rank}">${r.rank}</b>` : r.rank;
+    const row = r => `<tr${r.me ? ' class="me"' : ''}><td class="rk">${medal(r)}</td><td>${esc(r.pseudo)}${r.me ? ' <small>(you)</small>' : ''}</td><td class="num">${avg(r.avg)}</td><td class="num">${r.days}</td></tr>`;
+    let rows = b.rows.map(row).join('');
+    if (b.me && b.me.rank && !b.me.hidden && !b.rows.some(r => r.me)) rows += '<tr class="gap"><td colspan="4">…</td></tr>' + row({ ...b.me, pseudo: a ? a.pseudo : 'you', me: true });
+    const scopeName = S.scope === 'all' ? '' : ' in ' + esc((S.groups.find(g => g.code === S.scope) || {}).name || 'this group');
+    const since = b.from ? 'since ' + new Date(b.from + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }) : 'so far';
+    const you = !b.me ? (a ? `You have no score ${since} yet.` : '')
+      : b.me.need ? `You have played ${plural(b.me.days, 'day')}; ${plural(b.me.need, 'more day')} and you are on this board.`
+      : b.me.hidden ? `You are hidden from this board (you would be <b>${ordinal(b.me.rank)}</b>).` : `You are <b>${ordinal(b.me.rank)}</b>${scopeName}.`;
+    if (!b.rows.length) return `<p class="ct-empty">Nobody${S.scope === 'all' ? '' : ' in this group'} has played ${b.min} days ${since} yet. ${you}</p>`;
+    return `<table class="ct-board"><thead><tr><th class="rk">#</th><th>Pseudo</th><th class="num">Average</th><th class="num">Days</th></tr></thead><tbody>${rows}</tbody></table>
+      <p class="ct-foot">Average score per daily quiz ${since}, for players with at least ${b.min} days. ${plural(b.n, 'player')}${scopeName}. ${you}</p>`;
+  }
   function boardHTML(b) {
+    if (b.period === 'avg') return avgHTML(b);
     const a = CT.account(), today = S.period === 'today';
     const pts = r => today ? `${r.points}<small> / ${r.total}</small>` : String(r.points);
     const medal = r => r.rank <= 3 ? `<b class="m m${r.rank}">${r.rank}</b>` : r.rank;  // gold, silver, bronze: no emoji, so every device shows them
@@ -876,12 +915,12 @@ window.CTLearn = (function () {
   async function loadBoard() {
     const wrap = S.main.querySelector('.ct-boardwrap');
     if (!wrap) return;
-    const a = CT.account(), key = `${S.period}|${S.scope}|${S.day}`;
+    const a = CT.account(), period = boardPeriod(), key = `${period}|${S.scope}|${S.day}`;
     if (S.boards[key]) wrap.innerHTML = boardHTML(S.boards[key]); else wrap.innerHTML = '<p class="ct-empty">Loading the ranking…</p>';
     try {
-      const b = await CT.api(`/board?period=${S.period}&day=${S.day}${S.scope !== 'all' ? '&group=' + S.scope : ''}${a ? '&me=' + encodeURIComponent(a.id) : ''}`);
+      const b = await CT.api(`/board?period=${period}&day=${S.day}${S.scope !== 'all' ? '&group=' + S.scope : ''}${a ? '&me=' + encodeURIComponent(a.id) : ''}`);
       S.boards[key] = b;
-      if (S.main.querySelector('.ct-boardwrap') === wrap) wrap.innerHTML = boardHTML(b);
+      if (S.main.querySelector('.ct-boardwrap') === wrap && boardPeriod() === period) wrap.innerHTML = boardHTML(b);
     } catch (e) {
       if (!S.boards[key]) wrap.innerHTML = `<p class="ct-empty">${esc(why(e))}</p>`;
     }
@@ -930,6 +969,12 @@ window.CTLearn = (function () {
   }
   function onClick(e) {
     const t = e.target.closest('button, select'); if (!t) return;
+    if (t.dataset.kind) {
+      S.kind = t.dataset.kind; keepView();
+      S.main.querySelectorAll('[data-kind]').forEach(b => b.setAttribute('aria-selected', String(b === t)));
+      const p = S.main.querySelector('[aria-label="Period"]'); if (p) p.hidden = S.kind === 'avg';
+      loadBoard(); return;
+    }
     if (t.dataset.period) { S.period = t.dataset.period; keepView(); S.main.querySelectorAll('[data-period]').forEach(b => b.setAttribute('aria-selected', String(b === t))); loadBoard(); return; }
     if (t.dataset.scope !== undefined) { S.scope = t.dataset.scope; keepView(); S.main.querySelectorAll('[data-scope]').forEach(b => b.setAttribute('aria-selected', String(b === t))); loadBoard(); return; }
     if (t.dataset.act === 'newgroup') {
@@ -960,7 +1005,7 @@ window.CTLearn = (function () {
     const c = e.target.closest('input[data-act="public"]');
     if (c) { const el = c.closest('.ct-card'); act(async () => { await CT.setPublic(c.checked); S.boards = {}; renderAccount(); loadBoard(); say(sideEl(), c.checked ? 'You are on the public ranking.' : 'You are off the public ranking; your groups still see you.'); }, el); }
   }
-  const keepView = () => save('ct.rank.view', { period: S.period, scope: S.scope });
+  const keepView = () => save('ct.rank.view', { period: S.period, kind: S.kind, scope: S.scope });
 
   let wired = false;
   function wire(el) { el.addEventListener('submit', onSubmit); el.addEventListener('click', onClick); el.addEventListener('change', onChange); }
@@ -1577,8 +1622,68 @@ function renderDailySide() {
       <div class="stat"><b>${avg}</b><span>average</span></div></div>
     <div class="week">${week.join('')}</div>
     <p>Pick a day to play its quiz. Dashed days were played later; only quizzes played on their day count in these numbers. Scores are saved in this browser; with a pseudo (Ranking) they follow you to your other devices.</p>`;
+  renderStrengths();
 }
 $('#daily-side').addEventListener('click', e => { const b = e.target.closest('button[data-day]'); if (b) showDay(b.dataset.day); });
+
+/* ---------- your strengths: a radar of the share of right answers per app ---------- */
+// Counts every quiz finished on its day (ctd.daily.<date> with a score in ctd.history, both synced); quizzes
+// played later are left out (user, 2026-12-23). A finished quiz never changes, so its tally is kept.
+const FEW = 5;  // below this many questions an app's point is drawn hollow and its label faint
+const tallied = new Map();  // date -> [[app, right], ...]
+function tallyDay(key) {
+  if (tallied.has(key)) return tallied.get(key);
+  const rec = store.get('ctd.daily.' + key);
+  if (!rec || !Array.isArray(rec.answers)) return null;
+  const { quiz, answers } = loadDay(key, rec);
+  if (answers.length < quiz.length) return null;
+  const t = quiz.map((it, n) => [BANK[it.i].s, answers[n] !== null && answers[n] !== undefined && it.order[answers[n]] === answerOf(BANK[it.i])]);
+  tallied.set(key, t);
+  return t;
+}
+function strengths() {
+  const st = Object.fromEntries(PLAY_SRC.map(s => [s, { right: 0, n: 0 }]));
+  let days = 0;
+  for (const key of Object.keys(history)) {
+    const t = tallyDay(key);
+    if (!t) continue;
+    days++;
+    for (const [s, ok] of t) if (st[s]) { st[s].n++; if (ok) st[s].right++; }
+  }
+  return { st, days };
+}
+const shortName = s => APPS[s].name.replace(/ Learn$/, '');
+function radarSVG(st) {
+  const W = 310, H = 280, cx = W / 2, cy = H / 2 + 2, R = 82, N = PLAY_SRC.length;
+  const ang = k => -Math.PI / 2 + 2 * Math.PI * k / N;
+  const at = (k, r) => [cx + r * Math.cos(ang(k)), cy + r * Math.sin(ang(k))];
+  const f = x => x.toFixed(1);
+  const poly = r => PLAY_SRC.map((_, k) => at(k, r).map(f).join(',')).join(' ');
+  let g = [0.25, 0.5, 0.75, 1].map(q => `<polygon class="grid" points="${poly(R * q)}"/>`).join('');
+  g += PLAY_SRC.map((_, k) => { const [x, y] = at(k, R); return `<line class="grid" x1="${cx}" y1="${cy}" x2="${f(x)}" y2="${f(y)}"/>`; }).join('');
+  const share = s => st[s].n ? st[s].right / st[s].n : 0;
+  g += `<polygon class="area" points="${PLAY_SRC.map((s, k) => at(k, R * share(s)).map(f).join(',')).join(' ')}"/>`;
+  PLAY_SRC.forEach((s, k) => {
+    const { right, n } = st[s], few = n < FEW, [x, y] = at(k, R * share(s));
+    const tip = `${APPS[s].name}: ${n ? `${Math.round(100 * right / n)}% right (${right} of ${n})` : 'no questions yet'}`;
+    g += `<g><title>${esc(tip)}</title><circle class="hit" cx="${f(x)}" cy="${f(y)}" r="12"/><circle class="pt${few ? ' few' : ''}" cx="${f(x)}" cy="${f(y)}" r="4"/></g>`;
+    const [lx, ly] = at(k, R + 11), c = Math.cos(ang(k)), sn = Math.sin(ang(k));
+    const anchor = c > 0.25 ? 'start' : c < -0.25 ? 'end' : 'middle';
+    const y0 = sn < -0.5 ? ly - 14 : sn > 0.5 ? ly + 10 : ly - 2;  // two lines: above the top spokes, below the bottom ones
+    g += `<g><title>${esc(tip)}</title><text class="ax${few ? ' few' : ''}" x="${f(lx)}" y="${f(y0)}" text-anchor="${anchor}">${esc(shortName(s))}</text>`
+      + `<text class="val" x="${f(lx)}" y="${f(y0 + 13)}" text-anchor="${anchor}">${n ? `${Math.round(100 * right / n)}% · ${right}/${n}` : '–'}</text></g>`;
+  });
+  const label = 'Share of right answers per app: ' + PLAY_SRC.map(s => `${APPS[s].name} ${st[s].n ? Math.round(100 * st[s].right / st[s].n) + '%' : 'no questions yet'}`).join(', ');
+  return `<svg class="radar" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${g}</svg>`;
+}
+function renderStrengths() {
+  const { st, days } = strengths();
+  if (!days) { $('#strength-side').innerHTML = '<p>Finish a daily quiz to see how you do in each app. Every quiz you finish on its day adds to it.</p>'; return; }
+  const rows = PLAY_SRC.map(s => `<tr><td>${esc(APPS[s].name)}</td><td class="num">${st[s].n ? Math.round(100 * st[s].right / st[s].n) + '%' : '–'}</td><td class="num">${st[s].right}/${st[s].n}</td></tr>`).join('');
+  $('#strength-side').innerHTML = `${radarSVG(st)}
+    <p>Right answers per app, over the ${days === 1 ? 'quiz' : days + ' quizzes'} you finished on ${days === 1 ? 'its day' : 'their day'}. Rings every 25%; hollow points: fewer than ${FEW} questions so far.</p>
+    <details><summary>As a table</summary><table class="strength-table"><thead><tr><th>App</th><th class="num">Right</th><th class="num">Questions</th></tr></thead><tbody>${rows}</tbody></table></details>`;
+}
 
 /* ---------- beast mode ---------- */
 const POOLS = ['all', ...PLAY_SRC];
